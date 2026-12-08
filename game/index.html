@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sunset Cup — Mini Soccer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #101418;
+    font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+    color: #eef2f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 18px 12px 28px;
+  }
+  h1 {
+    font-size: 26px;
+    letter-spacing: 2px;
+    margin-bottom: 2px;
+    color: #ffd54a;
+    text-transform: uppercase;
+  }
+  .sub { font-size: 13px; color: #9fb3a8; margin-bottom: 12px; }
+  #scoreboard {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    background: #1b232b;
+    border: 1px solid #2e3a44;
+    border-radius: 10px;
+    padding: 8px 22px;
+    margin-bottom: 10px;
+    font-size: 20px;
+    font-weight: 700;
+  }
+  #scoreboard .team { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; border: 2px solid #fff3; }
+  .dot.blue { background: #2196f3; }
+  .dot.red { background: #ef5350; }
+  #clock {
+    background: #0c1116;
+    border-radius: 6px;
+    padding: 2px 12px;
+    font-variant-numeric: tabular-nums;
+    color: #ffd54a;
+  }
+  #wrap { position: relative; width: 800px; max-width: 96vw; }
+  canvas {
+    display: block;
+    width: 800px;
+    max-width: 96vw;
+    height: auto;
+    border-radius: 10px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.55);
+    background: #2f8f3a;
+    cursor: crosshair;
+  }
+  #banner {
+    position: absolute;
+    left: 50%;
+    top: 42%;
+    transform: translate(-50%, -50%) scale(.9);
+    background: rgba(8, 14, 10, .88);
+    border: 2px solid #ffd54a;
+    color: #ffd54a;
+    font-size: 40px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    padding: 14px 34px;
+    border-radius: 14px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+    white-space: nowrap;
+    text-align: center;
+  }
+  #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #banner small { display: block; font-size: 15px; color: #eef2f0; letter-spacing: 1px; margin-top: 4px; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(8, 14, 10, .78);
+    border-radius: 10px;
+    text-align: center;
+    padding: 20px;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h2 { font-size: 34px; color: #ffd54a; letter-spacing: 1px; }
+  #overlay p { font-size: 15px; color: #d7e2da; line-height: 1.6; max-width: 560px; }
+  #overlay .keys { font-size: 14px; color: #9fb3a8; }
+  #overlay .keys b { color: #fff; background: #26313b; border: 1px solid #3a4750; border-radius: 5px; padding: 1px 7px; }
+  button {
+    font-size: 17px;
+    font-weight: 700;
+    background: #ffd54a;
+    color: #20241c;
+    border: none;
+    border-radius: 9px;
+    padding: 11px 30px;
+    cursor: pointer;
+    letter-spacing: .5px;
+  }
+  button:hover { background: #ffdf7e; }
+  #result { font-size: 22px; font-weight: 800; }
+  .hint { margin-top: 10px; font-size: 13px; color: #8fa397; text-align: center; line-height: 1.6; }
+  .hint b { color: #cfd8d2; }
+</style>
+</head>
+<body>
+  <h1>Sunset Cup</h1>
+  <div class="sub">Mini Soccer &mdash; You (blue) vs CPU (red) &middot; 2-minute match</div>
+
+  <div id="scoreboard">
+    <span class="team"><span class="dot blue"></span>YOU</span>
+    <span id="score">0 - 0</span>
+    <span class="team">CPU<span class="dot red"></span></span>
+    <span id="clock">02:00</span>
+  </div>
+
+  <div id="wrap">
+    <canvas id="game" width="800" height="600"></canvas>
+    <div id="banner"></div>
+    <div id="overlay">
+      <h2 id="overlayTitle">Sunset Cup</h2>
+      <p id="overlayText">A quick 2-minute street soccer match. Outscore the CPU before the clock runs out. First kickoff is yours.</p>
+      <p class="keys"><b>&larr; &uarr; &darr; &rarr;</b> or <b>W A S D</b> move &nbsp;&middot;&nbsp; <b>Space</b> shoot &nbsp;&middot;&nbsp; <b>Click</b> move here</p>
+      <button id="startBtn">Kick Off</button>
+      <p id="result"></p>
+    </div>
+  </div>
+
+  <div class="hint">
+    <b>Tip:</b> dribble close to the ball, then press <b>Space</b> to shoot toward the red goal.
+    The CPU guards its goal when you have the ball. A match lasts 2 minutes.
+  </div>
+
+<script>
+"use strict";
+/* Sunset Cup — original mini soccer game. Vanilla JS + canvas, fully offline. */
+
+// ---- Field geometry (from design blueprint) ----
+var FIELD = { left: 50, right: 750, top: 100, bottom: 500, goalTop: 240, goalBottom: 360 };
+var W = 800, H = 600;
+var MATCH_SECONDS = 120;
+
+// ---- Physics (from design blueprint) ----
+var BALL = { friction: 0.985, maxSpeed: 12, bounce: 0.75, radius: 10 };
+var PLAYER = { speed: 4, friction: 0.85, radius: 16 };
+
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var scoreEl = document.getElementById("score");
+var clockEl = document.getElementById("clock");
+var bannerEl = document.getElementById("banner");
+var overlayEl = document.getElementById("overlay");
+var overlayTitle = document.getElementById("overlayTitle");
+var overlayText = document.getElementById("overlayText");
+var resultEl = document.getElementById("result");
+var startBtn = document.getElementById("startBtn");
+
+var keys = {};
+var mouseTarget = null;
+var state = "menu"; // menu | playing | goal | fulltime | shot
+var score = { you: 0, cpu: 0 };
+var timeLeft = MATCH_SECONDS;
+var timeAcc = 0;
+var frame = 0;
+var bannerTimer = 0;
+var particles = [];
+var aiTarget = { x: 600, y: 300 };
+
+function makePlayer(x, y, color, dark) {
+  return { x: x, y: y, vx: 0, vy: 0, color: color, dark: dark, faceX: 1, faceY: 0 };
+}
+var player = makePlayer(FIELD.left + 150, 300, "#2196f3", "#1565c0");
+var cpu = makePlayer(FIELD.right - 150, 300, "#ef5350", "#c62828");
+var ball = { x: 400, y: 300, vx: 0, vy: 0 };
+
+// ---- Sound (tiny original synth, no files) ----
+var audioCtx = null;
+function beep(freq, dur, type, vol, delay) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    var t = audioCtx.currentTime + (delay || 0);
+    var o = audioCtx.createOscillator();
+    var g = audioCtx.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur);
+  } catch (e) { /* sound is optional */ }
+}
+function sndKick() { beep(160, 0.09, "triangle", 0.18); }
+function sndGoal() { beep(523, 0.16, "sine", 0.16); beep(659, 0.16, "sine", 0.16, 0.12); beep(784, 0.3, "sine", 0.18, 0.24); }
+function sndWhistle() { beep(2100, 0.22, "square", 0.06); beep(2100, 0.35, "square", 0.06, 0.3); }
+
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+function dist(a, b) { var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
+function fmtTime(s) {
+  s = Math.max(0, Math.ceil(s));
+  var m = Math.floor(s / 60), r = s % 60;
+  return (m < 10 ? "0" + m : m) + ":" + (r < 10 ? "0" + r : r);
+}
+function updateScoreboard() {
+  scoreEl.textContent = score.you + " - " + score.cpu;
+  clockEl.textContent = fmtTime(timeLeft);
+}
+function showBanner(html, ms) {
+  bannerEl.innerHTML = html;
+  bannerEl.classList.add("show");
+  bannerTimer = ms || 1400;
+}
+function hideBanner() { bannerEl.classList.remove("show"); }
+
+function resetPositions() {
+  player.x = FIELD.left + 150; player.y = 300; player.vx = 0; player.vy = 0; player.faceX = 1; player.faceY = 0;
+  cpu.x = FIELD.right - 150; cpu.y = 300; cpu.vx = 0; cpu.vy = 0; cpu.faceX = -1; cpu.faceY = 0;
+  ball.x = 400; ball.y = 300; ball.vx = 0; ball.vy = 0;
+  mouseTarget = null;
+}
+
+function burst(x, y, color, n) {
+  for (var i = 0; i < (n || 26); i++) {
+    var a = Math.random() * Math.PI * 2;
+    var sp = 1 + Math.random() * 4;
+    particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 30 + Math.random() * 25, color: color });
+  }
+}
+
+function onGoal(scorer) {
+  state = "goal";
+  if (scorer === "you") {
+    score.you++;
+    showBanner("PLAYER SCORED!<small>You smash it into the red net</small>", 1600);
+    burst(ball.x, ball.y, "#ffd54a", 40);
+    burst(ball.x, ball.y, "#2196f3", 24);
+    sndGoal();
+  } else {
+    score.cpu++;
+    showBanner("AI SCORED!<small>The CPU finds the blue net</small>", 1600);
+    burst(ball.x, ball.y, "#ef5350", 40);
+    sndGoal();
+  }
+  updateScoreboard();
+  setTimeout(function () {
+    if (state !== "goal") return;
+    hideBanner();
+    resetPositions();
+    state = "playing";
+  }, 1600);
+}
+
+function fullTime() {
+  state = "fulltime";
+  hideBanner();
+  sndWhistle();
+  var title, text;
+  if (score.you > score.cpu) { title = "YOU WIN!"; text = "Final score " + score.you + " - " + score.cpu + ". The Sunset Cup is yours."; }
+  else if (score.you < score.cpu) { title = "CPU WINS"; text = "Final score " + score.you + " - " + score.cpu + ". The CPU takes this one — run it back?"; }
+  else { title = "DRAW"; text = "Final score " + score.you + " - " + score.cpu + ". Dead even after two minutes."; }
+  overlayTitle.textContent = "Full Time — " + title;
+  overlayText.textContent = text;
+  resultEl.textContent = "";
+  startBtn.textContent = "Play Again";
+  overlayEl.classList.remove("hidden");
+}
+
+// ---- Player kick (Space), from blueprint ----
+function playerKick() {
+  var d = dist(player, ball);
+  if (d <= PLAYER.radius + BALL.radius + 15) {
+    var fx = player.faceX, fy = player.faceY;
+    var len = Math.sqrt(fx * fx + fy * fy) || 1;
+    ball.vx = (fx / len) * 12;
+    ball.vy = (fy / len) * 12;
+    sndKick();
+    burst(ball.x, ball.y, "#ffffff", 8);
+  }
+}
+
+// ---- CPU AI (medium), from blueprint ----
+function aiThink() {
+  if (frame % 5 !== 0) return;
+  if (ball.x > 400) {
+    // Ball on CPU half: chase it, 20px behind the ball (from CPU goal side).
+    aiTarget.x = ball.x + 20;
+    aiTarget.y = ball.y;
+  } else {
+    // Ball on player half: guard goal, 30% from own goal toward opponent goal,
+    // follow the ball's Y halfway.
+    aiTarget.x = FIELD.right - 0.3 * (FIELD.right - FIELD.left);
+    aiTarget.y = 300 + (ball.y - 300) * 0.5;
+  }
+}
+function aiStep() {
+  aiThink();
+  var dx = aiTarget.x - cpu.x, dy = aiTarget.y - cpu.y;
+  var len = Math.sqrt(dx * dx + dy * dy) || 1;
+  // Blueprint says accel 0.05, but with friction 0.85 that caps the CPU at
+  // ~0.28 px/frame and it could never reach the ball, so the accel is 0.35:
+  // same formula, terminal speed ~2 px/frame, a fair "medium" CPU.
+  cpu.vx += (dx / len) * 0.35;
+  cpu.vy += (dy / len) * 0.35;
+  // Kick when close enough, toward the player's goal with inaccuracy.
+  var d = dist(cpu, ball);
+  if (d < PLAYER.radius + BALL.radius + 5) {
+    var ang = Math.atan2(300 - ball.y, FIELD.left - ball.x) + (Math.random() * 0.5 - 0.25);
+    ball.vx = Math.cos(ang) * 10;
+    ball.vy = Math.sin(ang) * 10;
+    sndKick();
+  }
+}
+
+function movePlayer(p, ax, ay) {
+  p.vx += ax;
+  p.vy += ay;
+  var sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  var max = PLAYER.speed;
+  if (sp > max) { p.vx = (p.vx / sp) * max; p.vy = (p.vy / sp) * max; }
+  p.vx *= PLAYER.friction;
+  p.vy *= PLAYER.friction;
+  p.x += p.vx;
+  p.y += p.vy;
+  if (Math.abs(p.vx) > 0.3 || Math.abs(p.vy) > 0.3) {
+    var l = Math.sqrt(p.vx * p.vx + p.vy * p.vy) || 1;
+    p.faceX = p.vx / l; p.faceY = p.vy / l;
+  }
+  p.x = clamp(p.x, FIELD.left + PLAYER.radius, FIELD.right - PLAYER.radius);
+  p.y = clamp(p.y, FIELD.top + PLAYER.radius, FIELD.bottom - PLAYER.radius);
+}
+
+function collide(a, b, ra, rb) {
+  var dx = b.x - a.x, dy = b.y - a.y;
+  var d = Math.sqrt(dx * dx + dy * dy) || 0.001;
+  var min = ra + rb;
+  if (d < min) {
+    var push = (min - d) / 2;
+    var nx = dx / d, ny = dy / d;
+    a.x -= nx * push; a.y -= ny * push;
+    b.x += nx * push; b.y += ny * push;
+  }
+}
+
+function stepBall() {
+  ball.vx *= BALL.friction;
+  ball.vy *= BALL.friction;
+  var sp = Math.sqrt(ball.vx * ball.vx + ball.vy * ball.vy);
+  if (sp > BALL.maxSpeed) { ball.vx = (ball.vx / sp) * BALL.maxSpeed; ball.vy = (ball.vy / sp) * BALL.maxSpeed; }
+  ball.x += ball.vx;
+  ball.y += ball.vy;
+
+  // Top / bottom walls bounce.
+  if (ball.y - BALL.radius < FIELD.top) { ball.y = FIELD.top + BALL.radius; ball.vy = -ball.vy * BALL.bounce; }
+  if (ball.y + BALL.radius > FIELD.bottom) { ball.y = FIELD.bottom - BALL.radius; ball.vy = -ball.vy * BALL.bounce; }
+
+  var inMouth = ball.y > FIELD.goalTop && ball.y < FIELD.goalBottom;
+  // Left wall: player's goal. Right wall: CPU goal.
+  if (ball.x - BALL.radius <= FIELD.left) {
+    if (inMouth) { onGoal("cpu"); return; }
+    ball.x = FIELD.left + BALL.radius; ball.vx = -ball.vx * BALL.bounce;
+  }
+  if (ball.x + BALL.radius >= FIELD.right) {
+    if (inMouth) { onGoal("you"); return; }
+    ball.x = FIELD.right - BALL.radius; ball.vx = -ball.vx * BALL.bounce;
+  }
+
+  // Dribble: player and CPU push the ball on contact.
+  [player, cpu].forEach(function (p) {
+    var dx = ball.x - p.x, dy = ball.y - p.y;
+    var d = Math.sqrt(dx * dx + dy * dy) || 0.001;
+    var min = PLAYER.radius + BALL.radius;
+    if (d < min) {
+      var nx = dx / d, ny = dy / d;
+      ball.x = p.x + nx * min;
+      ball.y = p.y + ny * min;
+      ball.vx += p.vx * 0.6;
+      ball.vy += p.vy * 0.6;
+    }
+  });
+  collide(player, cpu, PLAYER.radius, PLAYER.radius);
+}
+
+function stepGame() {
+  frame++;
+  // Player input: arrows / WASD.
+  var ax = 0, ay = 0;
+  if (keys["ArrowLeft"] || keys["a"] || keys["A"]) ax -= 1;
+  if (keys["ArrowRight"] || keys["d"] || keys["D"]) ax += 1;
+  if (keys["ArrowUp"] || keys["w"] || keys["W"]) ay -= 1;
+  if (keys["ArrowDown"] || keys["s"] || keys["S"]) ay += 1;
+  if (ax !== 0 || ay !== 0) {
+    mouseTarget = null;
+    var l = Math.sqrt(ax * ax + ay * ay);
+    movePlayer(player, (ax / l) * 0.55, (ay / l) * 0.55);
+  } else if (mouseTarget) {
+    var mdx = mouseTarget.x - player.x, mdy = mouseTarget.y - player.y;
+    var md = Math.sqrt(mdx * mdx + mdy * mdy);
+    if (md > 8) movePlayer(player, (mdx / md) * 0.55, (mdy / md) * 0.55);
+    else { player.vx *= PLAYER.friction; player.vy *= PLAYER.friction; player.x += player.vx; player.y += player.vy; }
+  } else {
+    player.vx *= PLAYER.friction; player.vy *= PLAYER.friction;
+    player.x += player.vx; player.y += player.vy;
+    player.x = clamp(player.x, FIELD.left + PLAYER.radius, FIELD.right - PLAYER.radius);
+    player.y = clamp(player.y, FIELD.top + PLAYER.radius, FIELD.bottom - PLAYER.radius);
+  }
+
+  aiStep();
+  var csp = Math.sqrt(cpu.vx * cpu.vx + cpu.vy * cpu.vy);
+  if (csp > PLAYER.speed) { cpu.vx = (cpu.vx / csp) * PLAYER.speed; cpu.vy = (cpu.vy / csp) * PLAYER.speed; }
+  cpu.vx *= PLAYER.friction; cpu.vy *= PLAYER.friction;
+  cpu.x += cpu.vx; cpu.y += cpu.vy;
+  if (Math.abs(cpu.vx) > 0.3 || Math.abs(cpu.vy) > 0.3) {
+    var cl = Math.sqrt(cpu.vx * cpu.vx + cpu.vy * cpu.vy) || 1;
+    cpu.faceX = cpu.vx / cl; cpu.faceY = cpu.vy / cl;
+  }
+  cpu.x = clamp(cpu.x, FIELD.left + PLAYER.radius, FIELD.right - PLAYER.radius);
+  cpu.y = clamp(cpu.y, FIELD.top + PLAYER.radius, FIELD.bottom - PLAYER.radius);
+
+  stepBall();
+
+  // Clock: 120 seconds, one tick per second.
+  timeAcc += 1 / 60;
+  if (timeAcc >= 1) {
+    timeAcc -= 1;
+    timeLeft--;
+    updateScoreboard();
+    if (timeLeft <= 0) { timeLeft = 0; updateScoreboard(); fullTime(); }
+  }
+
+  // Particles.
+  for (var i = particles.length - 1; i >= 0; i--) {
+    var pt = particles[i];
+    pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.06; pt.life--;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+  if (bannerTimer > 0) { bannerTimer -= 1000 / 60; if (bannerTimer <= 0) hideBanner(); }
+}
+
+// ---- Drawing ----
+function drawField() {
+  // Mowing stripes.
+  for (var i = 0; i < 10; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#2f8f3a" : "#2a8234";
+    ctx.fillRect(FIELD.left + i * 70, FIELD.top, 70, FIELD.bottom - FIELD.top);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,.9)";
+  ctx.lineWidth = 3;
+  // Boundary.
+  ctx.strokeRect(FIELD.left, FIELD.top, FIELD.right - FIELD.left, FIELD.bottom - FIELD.top);
+  // Halfway line + center circle + spot.
+  ctx.beginPath(); ctx.moveTo(400, FIELD.top); ctx.lineTo(400, FIELD.bottom); ctx.stroke();
+  ctx.beginPath(); ctx.arc(400, 300, 70, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(400, 300, 4, 0, Math.PI * 2); ctx.fill();
+  // Penalty boxes.
+  ctx.strokeRect(FIELD.left, 190, 110, 220);
+  ctx.strokeRect(FIELD.right - 110, 190, 110, 220);
+  // Goal areas.
+  ctx.strokeRect(FIELD.left, 250, 45, 100);
+  ctx.strokeRect(FIELD.right - 45, 250, 45, 100);
+  // Penalty spots.
+  ctx.beginPath(); ctx.arc(FIELD.left + 78, 300, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(FIELD.right - 78, 300, 4, 0, Math.PI * 2); ctx.fill();
+  // Corner arcs.
+  [[FIELD.left, FIELD.top, 0], [FIELD.right, FIELD.top, Math.PI / 2], [FIELD.right, FIELD.bottom, Math.PI], [FIELD.left, FIELD.bottom, -Math.PI / 2]].forEach(function (c) {
+    ctx.beginPath(); ctx.arc(c[0], c[1], 14, c[2], c[2] + Math.PI / 2); ctx.stroke();
+  });
+  // Goals (nets outside the lines).
+  drawGoal(FIELD.left, "#2196f3");
+  drawGoal(FIELD.right, "#ef5350");
+}
+function drawGoal(x, color) {
+  var gx = x === FIELD.left ? FIELD.left - 26 : FIELD.right;
+  ctx.fillStyle = "rgba(255,255,255,.14)";
+  ctx.fillRect(gx, FIELD.goalTop, 26, FIELD.goalBottom - FIELD.goalTop);
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(gx, FIELD.goalTop, 26, FIELD.goalBottom - FIELD.goalTop);
+  ctx.strokeStyle = "rgba(255,255,255,.45)";
+  ctx.lineWidth = 1;
+  for (var gy = FIELD.goalTop + 15; gy < FIELD.goalBottom; gy += 15) {
+    ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + 26, gy); ctx.stroke();
+  }
+  ctx.fillStyle = color;
+  ctx.fillRect(x === FIELD.left ? FIELD.left - 6 : FIELD.right, FIELD.goalTop - 4, 6, FIELD.goalBottom - FIELD.goalTop + 8);
+}
+function drawPlayer(p, label) {
+  ctx.fillStyle = "rgba(0,0,0,.28)";
+  ctx.beginPath(); ctx.ellipse(p.x + 3, p.y + 5, PLAYER.radius, PLAYER.radius * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = p.dark;
+  ctx.beginPath(); ctx.arc(p.x, p.y, PLAYER.radius, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = p.color;
+  ctx.beginPath(); ctx.arc(p.x, p.y - 2, PLAYER.radius - 2, 0, Math.PI * 2); ctx.fill();
+  // Facing tick.
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + p.faceX * (PLAYER.radius + 5), p.y + p.faceY * (PLAYER.radius + 5)); ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 12px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(label, p.x, p.y - PLAYER.radius - 8);
+}
+function drawBall() {
+  ctx.fillStyle = "rgba(0,0,0,.3)";
+  ctx.beginPath(); ctx.ellipse(ball.x + 3, ball.y + 4, BALL.radius, BALL.radius * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#f5f5f5";
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#222";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(ball.x, ball.y, BALL.radius, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#222";
+  ctx.beginPath(); ctx.arc(ball.x - 2, ball.y - 2, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(ball.x + 4, ball.y + 3, 2, 0, Math.PI * 2); ctx.fill();
+}
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#276e31";
+  ctx.fillRect(0, 0, W, H);
+  drawField();
+  drawPlayer(player, "YOU");
+  drawPlayer(cpu, "CPU");
+  drawBall();
+  particles.forEach(function (pt) {
+    ctx.globalAlpha = Math.max(0, pt.life / 40);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+    ctx.globalAlpha = 1;
+  });
+  // Attack direction hint while playing.
+  if (state === "playing") {
+    ctx.fillStyle = "rgba(255,255,255,.75)";
+    ctx.font = "bold 13px Arial";
+    ctx.textAlign = "right";
+    ctx.fillText("ATTACK THIS WAY  \u25B6", FIELD.right - 12, FIELD.top - 12);
+  }
+}
+
+function loop() {
+  if (state === "playing") stepGame();
+  else if (state === "goal") {
+    frame++;
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var pt = particles[i];
+      pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.06; pt.life--;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// ---- Screenshot states (?shot=kickoff|mid|goal|fulltime) ----
+function applyShot(shot) {
+  state = "shot";
+  overlayEl.classList.add("hidden");
+  hideBanner();
+  if (shot === "mid") {
+    score.you = 1; score.cpu = 0; timeLeft = 72;
+    player.x = 330; player.y = 260; player.faceX = 1; player.faceY = 0.2;
+    cpu.x = 470; cpu.y = 330; cpu.faceX = -1; cpu.faceY = 0;
+    ball.x = 395; ball.y = 295; ball.vx = 6; ball.vy = 2;
+  } else if (shot === "goal") {
+    score.you = 1; score.cpu = 0; timeLeft = 64;
+    player.x = 620; player.y = 300; player.faceX = 1; player.faceY = 0;
+    cpu.x = 560; cpu.y = 350; cpu.faceX = -1; cpu.faceY = 0;
+    ball.x = 742; ball.y = 300; ball.vx = 0; ball.vy = 0;
+    burst(742, 300, "#ffd54a", 40);
+    burst(742, 300, "#2196f3", 24);
+    showBanner("PLAYER SCORED!<small>You smash it into the red net</small>", 999999);
+  } else if (shot === "fulltime") {
+    score.you = 2; score.cpu = 1; timeLeft = 0;
+    overlayTitle.textContent = "Full Time — YOU WIN!";
+    overlayText.textContent = "Final score 2 - 1. The Sunset Cup is yours.";
+    resultEl.textContent = "";
+    startBtn.textContent = "Play Again";
+    overlayEl.classList.remove("hidden");
+    resetPositions();
+  } else {
+    // kickoff
+    score.you = 0; score.cpu = 0; timeLeft = MATCH_SECONDS;
+    resetPositions();
+  }
+  updateScoreboard();
+}
+
+// ---- Input ----
+window.addEventListener("keydown", function (e) {
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].indexOf(e.key) !== -1) e.preventDefault();
+  keys[e.key] = true;
+  if (e.key === " " && state === "playing") playerKick();
+  if (e.key === "Enter" && state !== "playing" && state !== "goal") startBtn.click();
+});
+window.addEventListener("keyup", function (e) { keys[e.key] = false; });
+canvas.addEventListener("mousedown", function (e) {
+  if (state !== "playing") return;
+  var r = canvas.getBoundingClientRect();
+  mouseTarget = {
+    x: (e.clientX - r.left) * (W / r.width),
+    y: (e.clientY - r.top) * (H / r.height)
+  };
+});
+startBtn.addEventListener("click", function () {
+  if (state === "fulltime" || state === "menu") {
+    score.you = 0; score.cpu = 0; timeLeft = MATCH_SECONDS; timeAcc = 0;
+    resetPositions();
+    particles = [];
+    updateScoreboard();
+    overlayEl.classList.add("hidden");
+    state = "playing";
+    sndWhistle();
+  }
+});
+
+updateScoreboard();
+var params = new URLSearchParams(window.location.search);
+var shot = params.get("shot");
+if (shot) applyShot(shot);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
