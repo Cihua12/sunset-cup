@@ -1,6 +1,16 @@
 # Sunset Cup
 
-A complete, original 2D soccer game that plays offline in a desktop browser from its own files. Built for the make.fun bounty "Make the best soccer game".
+[![make.fun · best-soccer-game-20261207-1600](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/Cihua12/sunset-cup/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/Cihua12/sunset-cup/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
+
+A complete, original 2D soccer game that plays offline in a desktop browser from its own files. Built for the make.fun bounty "Make the best soccer game" — see the bounty at https://make.fun/bounty/best-soccer-game-20261207-1600.
+
+## Run it
+
+```sh
+open game/index.html
+```
 
 ## Play
 
